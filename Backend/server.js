@@ -74,19 +74,49 @@ const resumeRoutes = require("./src/routes/resumeRoutes");
 const app = express();
 
 // =====================================
-// CORS CONFIGURATION
+// UPDATED CORS CONFIGURATION
 // =====================================
 
-const allowedOrigins = (
-  process.env.CLIENT_ORIGIN ||
-  "http://localhost:5173"
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = [
+  ...new Set(
+    [
+      // Vercel Production URL
+      "https://nxt-gen-meetup.vercel.app",
+
+      // Current Vercel Deployment URL
+      "https://nxt-gen-meetup-p81pawejq-nextgen-meetup.vercel.app",
+
+      // Local Development URLs
+      "http://localhost:5173",
+      "http://localhost:3000",
+
+      // Additional Render Environment Origins
+      ...(process.env.CLIENT_ORIGIN || "").split(","),
+    ]
+      .map((origin) =>
+        origin.trim().replace(/\/+$/, "")
+      )
+      .filter(Boolean)
+  ),
+];
+
+// =====================================
+// CORS ORIGIN VALIDATION
+// =====================================
+
+const isAllowedOrigin = (origin) =>
+  !origin || allowedOrigins.includes(origin);
+
+const checkOrigin = (origin, callback) => {
+  callback(null, isAllowedOrigin(origin));
+};
+
+// =====================================
+// CORS OPTIONS
+// =====================================
 
 const corsOptions = {
-  origin: allowedOrigins,
+  origin: checkOrigin,
 
   methods: [
     "GET",
@@ -104,6 +134,9 @@ const corsOptions = {
 
   credentials: true,
 };
+
+// Application-level CORS middleware
+// Automatically handles OPTIONS preflight requests.
 
 app.use(cors(corsOptions));
 
@@ -314,13 +347,28 @@ app.use((err, req, res, next) => {
 const server = http.createServer(app);
 
 // =====================================
-// SOCKET.IO SERVER
+// UPDATED SOCKET.IO SERVER
 // =====================================
 
 const io = new Server(server, {
+  // Apply origin validation to WebSocket
+  // connections and HTTP polling.
+
+  allowRequest: (req, callback) => {
+    callback(
+      null,
+      isAllowedOrigin(req.headers.origin)
+    );
+  },
+
   cors: {
-    origin: allowedOrigins,
-    methods: ["GET", "POST"],
+    origin: checkOrigin,
+
+    methods: [
+      "GET",
+      "POST",
+    ],
+
     credentials: true,
   },
 });
@@ -385,7 +433,7 @@ if (!recoveryConfigured) {
 
 connectDB()
   .then(() => {
-    server.listen(PORT, () => {
+    server.listen(PORT, "0.0.0.0", () => {
       console.log("================================");
       console.log("NextGen Meetup Backend Started");
       console.log("================================");
@@ -398,9 +446,13 @@ connectDB()
       console.log("Authentication routes enabled");
 
       if (recoveryConfigured) {
-        console.log("Password recovery configuration present");
+        console.log(
+          "Password recovery configuration present"
+        );
       } else {
-        console.log("Password recovery configuration incomplete");
+        console.log(
+          "Password recovery configuration incomplete"
+        );
       }
 
       console.log("--------------------------------");
