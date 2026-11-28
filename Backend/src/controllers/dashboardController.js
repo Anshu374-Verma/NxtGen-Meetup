@@ -1,4 +1,4 @@
-const User = require("../models/user");
+const User = require("../models/User");
 const AcademicIdentity = require("../models/AcademicIdentity");
 
 const getDashboard = async (req, res) => {
